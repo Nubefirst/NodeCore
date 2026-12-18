@@ -1,75 +1,96 @@
-# React + TypeScript + Vite
+# NodeCore Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Веб-интерфейс для мониторинга системных ресурсов и инфраструктуры.
 
-Currently, two official plugins are available:
+## Технологический стек
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- React
+- TypeScript
+- Vite
+- Axios
+- ESLint
 
-## React Compiler
+## Настройка окружения
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Все команды необходимо выполнять из директории `frontend`.
 
-## Expanding the ESLint configuration
+Перед запуском приложения создайте файл локальной конфигурации:
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+cp .env.example .env.local
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+Доступные переменные окружения:
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+| Переменная | Описание | Пример значения |
+|---|---|---|
+| `VITE_API_URL` | Базовый адрес Backend API | `http://localhost:8000/api/v1` |
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+Переменная `VITE_API_URL` является обязательной. При её отсутствии приложение выдаст ошибку конфигурации.
 
+Файл `.env.local` содержит локальные настройки разработчика и не отслеживается Git.
+
+Переменные с префиксом `VITE_` доступны в клиентском коде. Запрещается хранить в них пароли, токены и другие секретные данные.
+
+Значения переменных окружения подставляются при сборке приложения. Изменение адреса API после сборки требует повторной сборки frontend.
+
+## Локальный запуск
+
+Установка зависимостей:
+
+```bash
+npm ci
+```
+
+Запуск сервера разработки:
+
+```bash
+npm run dev
+```
+
+По умолчанию приложение доступно по адресу `http://localhost:5173`.
+
+Для получения системных метрик необходимо запустить Backend.
+
+## Production-сборка
+
+Сборка приложения:
+
+```bash
+npm run build
+```
+
+Готовые файлы приложения сохраняются в директории `dist`.
+
+Для локальной проверки собранного приложения выполните:
+
+```bash
+npm run preview
+```
+
+По умолчанию приложение доступно по адресу `http://localhost:4173`.
+
+## Настройка CORS
+
+Backend должен разрешать запросы с адреса, на котором запущен frontend.
+
+В текущей конфигурации поддерживаются следующие источники:
+
+- `http://localhost:5173` — режим разработки.
+- `http://localhost:4173` — локальный просмотр production-сборки.
+
+При развёртывании приложения на другом домене или порте необходимо обновить настройки CORS в `backend/app/main.py`.
+
+## Проверка качества кода
+
+Проверка исходного кода с помощью ESLint:
+
+```bash
+npm run lint
+```
+
+Проверка TypeScript и сборка приложения:
+
+```bash
+npm run build
 ```
