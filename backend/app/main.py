@@ -1,3 +1,6 @@
+import asyncio
+from contextlib import asynccontextmanager, suppress
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -10,6 +13,7 @@ from backend.app.core.config import settings
 from backend.app.core.exceptions import AppError
 from backend.app.core.logger import logger
 from backend.app.middlewares.request_logging import RequestLoggingMiddleware
+from backend.app.services.cpu import CPUCollector
 
 openapi_tags = [
     {
@@ -31,6 +35,25 @@ openapi_tags = [
 ]
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    collector = CPUCollector()
+
+    await collector.initialize()
+
+    app.state.cpu_collector = collector
+
+    task = asyncio.create_task(collector.collect())
+
+    try:
+        yield
+    finally:
+        task.cancel()
+
+        with suppress(asyncio.CancelledError):
+            await task
+
+
 app = FastAPI(
     title=settings.app_name,
     version=settings.app_version,
@@ -50,6 +73,7 @@ NodeCore API — backend для управления Linux-серверами.
     docs_url="/docs",
     redoc_url="/redoc",
     openapi_url="/openapi.json",
+    lifespan=lifespan,
 )
 
 
