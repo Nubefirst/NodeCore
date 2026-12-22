@@ -1,3 +1,5 @@
+from unittest.mock import Mock
+
 from fastapi.testclient import TestClient
 
 from backend.app.main import app
@@ -31,14 +33,26 @@ def test_get_system_info_returns_correct_response(monkeypatch):
         uptime=6000,
     )
 
+    mock_service = Mock(return_value=system_info)
+
     monkeypatch.setattr(
         "backend.app.api.v1.system.SystemService.get_system_info",
-        lambda: system_info,
+        mock_service,
     )
 
-    client = TestClient(app)
-    response = client.get("/api/v1/system/info")
+    with TestClient(app) as client:
+        monkeypatch.setattr(
+            app.state.cpu_collector,
+            "get_usage",
+            lambda: 25.0,
+        )
+
+        response = client.get("/api/v1/system/info")
+
     assert response.status_code == 200
+
+    mock_service.assert_called_once_with(25.0)
+
     data = response.json()
     assert data["cpu"]["usage_percent"] == 25.0
 
@@ -54,3 +68,17 @@ def test_get_system_info_returns_correct_response(monkeypatch):
     assert data["os"]["system"] == "Linux"
     assert data["os"]["release"] == "6.8.0"
     assert data["uptime"] == 6000
+
+
+def test_get_system_info_cpu_not_initialized(monkeypatch):
+    with TestClient(app) as client:
+        monkeypatch.setattr(
+            app.state.cpu_collector,
+            "get_usage",
+            lambda: None,
+        )
+
+        response = client.get("/api/v1/system/info")
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "CPU metrics are not initialized"

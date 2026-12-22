@@ -5,10 +5,6 @@ from backend.app.services.system import SystemService
 
 
 def test_get_system_info_returns_correct_data(monkeypatch):
-    monkeypatch.setattr(
-        "backend.app.services.system.psutil.cpu_percent",
-        lambda interval: 25.0,
-    )
 
     monkeypatch.setattr(
         "backend.app.services.system.psutil.virtual_memory",
@@ -53,7 +49,7 @@ def test_get_system_info_returns_correct_data(monkeypatch):
         lambda: 4_000,
     )
 
-    result = SystemService.get_system_info()
+    result = SystemService.get_system_info(cpu_usage=25.0)
 
     assert isinstance(result, SystemInfoResponse)
 

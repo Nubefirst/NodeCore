@@ -14,8 +14,8 @@ from backend.app.schemas.system import (
 
 class SystemService:
     @staticmethod
-    def get_system_info() -> SystemInfoResponse:
-        cpu = CPUInfo(usage_percent=psutil.cpu_percent(interval=None))
+    def get_system_info(cpu_usage: float) -> SystemInfoResponse:
+        cpu = CPUInfo(usage_percent=cpu_usage)
 
         memory = psutil.virtual_memory()
 
