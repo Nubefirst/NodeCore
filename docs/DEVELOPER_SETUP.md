@@ -1,19 +1,30 @@
-# NodeCore — настройка проекта для разработчика
+# NodeCore — настройка окружения разработчика
 
-Этот файл описывает запуск NodeCore на macOS, Linux или Windows. Основной сценарий запускает backend и PostgreSQL в Docker; локальный запуск backend через `uv` описан отдельно ниже.
+Руководство описывает запуск NodeCore через Docker Compose, локальную разработку Backend и Frontend, а также диагностику распространённых проблем.
 
-## Требования
+---
 
-Для основного сценария понадобятся:
+## Requirements
 
-- Docker и Docker Compose
-- Git
+Для запуска приложения через Docker необходимы:
 
-Для локальной разработки backend дополнительно установите Python 3.12+ и `uv`.
+- Git.
+- Docker.
+- Docker Compose.
 
-Проверить установки можно так:
+Для локальной разработки дополнительно необходимы:
+
+- Python 3.12 или выше.
+- uv.
+- Node.js.
+- npm.
+
+Рекомендуемые версии Python и Node.js указаны в файлах `.python-version` и `.nvmrc`.
+
+Проверка установленных инструментов:
 
 ```bash
+git --version
 docker --version
 docker compose version
 ```
@@ -21,208 +32,440 @@ docker compose version
 Для локальной разработки:
 
 ```bash
-python --version
 uv --version
+node --version
+npm --version
 ```
 
-## 1. Клонируйте проект
+---
+
+## 1. Клонирование репозитория
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/Nubefirst/NodeCore.git
 cd NodeCore
 ```
 
-Далее все команды запускайте из корня проекта — там находятся `Dockerfile`, `compose.yaml` и `.env`.
+Команды Docker Compose и Backend необходимо выполнять из корневой директории проекта. Команды npm выполняются из директории `frontend`.
 
-## 2. Настройте переменные окружения
+---
 
-Скопируйте пример файла окружения:
+## 2. Настройка переменных окружения
+
+При первой настройке создайте файл `.env` из предоставленного примера.
+
+Linux и macOS:
 
 ```bash
 cp .env.example .env
 ```
 
-В Windows PowerShell:
+Windows PowerShell:
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-Сгенерируйте уникальный секрет:
+Если файл `.env` уже существует, повторно копировать его не требуется.
+
+### Backend Environment
+
+| Variable | Description |
+|---|---|
+| `APP_NAME` | Название приложения |
+| `APP_VERSION` | Версия приложения |
+| `DEBUG` | Режим отладки |
+| `JWT_SECRET_KEY` | Секретный ключ JWT |
+| `POSTGRES_DB` | Название базы данных |
+| `POSTGRES_USER` | Пользователь PostgreSQL |
+| `POSTGRES_PASSWORD` | Пароль PostgreSQL |
+| `POSTGRES_PORT` | Порт PostgreSQL на хосте |
+| `DATABASE_URL` | Строка подключения к базе данных |
+
+Для генерации секретного JWT-ключа выполните:
 
 ```bash
 docker run --rm python:3.13-slim python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-Замените `REPLACE_WITH_GENERATED_VALUE` в `.env` результатом команды. Не используйте один и тот же секрет в разных окружениях и не добавляйте `.env` в Git.
+Полученное значение необходимо указать в `JWT_SECRET_KEY`.
 
-Замените пароль PostgreSQL `change_me` на свой и укажите его в `POSTGRES_PASSWORD`. В `DATABASE_URL` должны совпадать имя базы данных, пользователь и пароль.
-
-Compose загружает параметры из корневого `.env`. Для backend-контейнера Compose задаёт адрес базы с хостом `postgres` — именем сервиса PostgreSQL внутри Compose-сети. Для описанного ниже локального запуска backend используйте `localhost` в `DATABASE_URL`.
-
-## 3. Запустите проект в Docker
-
-Текущий Compose-файл запускает backend и PostgreSQL; frontend из папки `frontend/` в Compose пока не настроен и автоматически не запускается.
-
-Соберите image `nodecore-backend:latest` и запустите backend вместе с PostgreSQL:
+Для генерации пароля PostgreSQL можно использовать:
 
 ```bash
-docker compose up --build -d
+docker run --rm python:3.13-slim python -c "import secrets; print(secrets.token_hex(16))"
 ```
 
-Compose дождётся готовности PostgreSQL, применит миграции и запустит backend. Проверить состояние сервисов:
+Укажите полученное значение в `POSTGRES_PASSWORD` и обновите пароль в `DATABASE_URL`.
+
+При локальном запуске Backend строка подключения должна использовать адрес `localhost` или `127.0.0.1` и опубликованный порт PostgreSQL.
+
+При запуске через Docker Compose Backend автоматически получает адрес базы данных `postgres:5432`.
+
+Файлы `.env`, пароли и секретные ключи запрещается добавлять в Git.
+
+---
+
+## 3. Запуск через Docker Compose
+
+Docker Compose обеспечивает сборку и запуск всех компонентов NodeCore — Frontend, Backend и PostgreSQL.
+
+Проверка конфигурации:
+
+```bash
+docker compose config --quiet
+docker compose config --services
+```
+
+Сборка и запуск сервисов:
+
+```bash
+docker compose up -d --build
+```
+
+Проверка состояния контейнеров:
 
 ```bash
 docker compose ps
 ```
 
-Посмотреть логи backend:
+Docker Compose обеспечивает следующий порядок запуска:
+
+1. Запуск PostgreSQL.
+2. Проверка готовности базы данных.
+3. Применение миграций Alembic.
+4. Запуск Backend.
+5. Проверка работоспособности Backend.
+6. Запуск Frontend.
+
+### Application URLs
+
+| Component | URL |
+|---|---|
+| Dashboard | http://localhost:8080 |
+| Backend API | http://localhost:8000 |
+| Swagger UI | http://localhost:8000/docs |
+| ReDoc | http://localhost:8000/redoc |
+| Database Healthcheck | http://localhost:8080/api/v1/health/db |
+
+Проверка Backend напрямую:
 
 ```bash
-docker compose logs -f backend
+curl -i http://localhost:8000/api/v1/health/db
 ```
 
-Приложение будет доступно по адресам:
+Проверка Backend через Nginx:
 
-- API: http://localhost:8000
-- Swagger: http://localhost:8000/docs
-- ReDoc: http://localhost:8000/redoc
+```bash
+curl -i http://localhost:8080/api/v1/health/db
+```
 
-Остановить контейнеры, сохранив данные PostgreSQL:
+Проверка доступности Frontend:
+
+```bash
+curl -I http://localhost:8080
+```
+
+Для получения системных метрик через `/api/v1/system/info` необходимо передать действительный JWT Access Token активного пользователя. Для ручной проверки API можно использовать Swagger UI.
+
+В Windows PowerShell для выполнения HTTP-проверок можно использовать `curl.exe`.
+
+Остановка приложения с сохранением данных PostgreSQL:
 
 ```bash
 docker compose down
 ```
 
-## Локальная разработка backend (необязательно)
+---
 
-В этом режиме PostgreSQL работает в Docker, а backend запускается локально с автоматической перезагрузкой.
+## 4. Локальная разработка Backend
 
-Установите зависимости из корня проекта:
+При локальной разработке Backend запускается через uv, а PostgreSQL продолжает работать в Docker.
+
+Если приложение запущено через Docker Compose, остановите контейнеры Backend и Frontend:
+
+```bash
+docker compose stop frontend backend
+```
+
+Установите зависимости:
 
 ```bash
 uv sync
 ```
 
-Убедитесь, что `DATABASE_URL` в `.env` использует `localhost` и те же имя базы, пользователя и пароль, что заданы переменными `POSTGRES_DB`, `POSTGRES_USER` и `POSTGRES_PASSWORD`.
-
-Запустите PostgreSQL:
+Запустите PostgreSQL и дождитесь его готовности:
 
 ```bash
-docker compose up -d postgres
+docker compose up -d --wait postgres
 ```
 
-Примените миграции и запустите backend:
+Убедитесь, что `DATABASE_URL` использует локальный адрес и порт из `POSTGRES_PORT`.
 
-```bash
-uv run alembic upgrade head
-uv run uvicorn backend.app.main:app --reload --host 0.0.0.0 --port 8000
-```
-
-## Полезные команды
-
-### Пересобрать и запустить приложение в Docker
-
-```bash
-docker compose up --build -d
-```
-
-### Создать миграцию (локально)
-
-```bash
-uv run alembic revision --autogenerate -m "your migration name"
-```
-
-### Применить миграции (локально)
+Примените миграции:
 
 ```bash
 uv run alembic upgrade head
 ```
 
-### Откатить миграцию (локально)
+Запустите Backend:
+
+```bash
+uv run uvicorn backend.app.main:app --reload
+```
+
+Backend будет доступен по адресу `http://localhost:8000`.
+
+Флаг `--reload` обеспечивает автоматическую перезагрузку приложения при изменении исходного кода.
+
+---
+
+## 5. Локальная разработка Frontend
+
+Откройте отдельный терминал.
+
+```bash
+cd frontend
+```
+
+Если локальная конфигурация отсутствует, создайте её:
+
+```bash
+cp .env.example .env.local
+```
+
+Windows PowerShell:
+
+```powershell
+Copy-Item .env.example .env.local
+```
+
+Укажите адрес Backend API:
+
+```env
+VITE_API_URL=http://localhost:8000/api/v1
+```
+
+Установите зависимости:
+
+```bash
+npm ci
+```
+
+Запустите сервер разработки:
+
+```bash
+npm run dev
+```
+
+Frontend будет доступен по адресу `http://localhost:5173`.
+
+### Production Build
+
+Для сборки Frontend выполните:
+
+```bash
+npm run build
+```
+
+Результат сборки сохраняется в директории `dist`.
+
+Для локальной проверки собранного приложения:
+
+```bash
+npm run preview
+```
+
+Приложение будет доступно по адресу `http://localhost:4173`.
+
+### Docker Build Configuration
+
+При контейнерном запуске переменная `VITE_API_URL` задаётся через аргумент сборки Dockerfile.
+
+```dockerfile
+ARG VITE_API_URL=/api/v1
+```
+
+Относительный адрес позволяет браузеру отправлять API-запросы через Nginx на том же адресе, с которого было загружено приложение.
+
+Переменные с префиксом `VITE_` подставляются во время сборки и доступны в клиентском коде.
+
+Запрещается хранить в них пароли, JWT-токены и другие секреты.
+
+---
+
+## 6. Testing & Code Quality
+
+### Backend
+
+Запуск тестов:
+
+```bash
+uv run python -m pytest -q
+```
+
+Проверка исходного кода:
+
+```bash
+uv run ruff check .
+```
+
+Проверка форматирования:
+
+```bash
+uv run ruff format --check .
+```
+
+### Frontend
+
+Из директории `frontend`:
+
+```bash
+npm run lint
+npm run build
+```
+
+Перед созданием Pull Request необходимо убедиться в успешном прохождении соответствующих проверок.
+
+---
+
+## 7. Docker Compose Commands
+
+| Command | Description |
+|---|---|
+| `docker compose build` | Собрать образы |
+| `docker compose up -d` | Создать или обновить и запустить контейнеры |
+| `docker compose up -d --build` | Пересобрать образы и запустить сервисы |
+| `docker compose up -d --build --no-deps frontend` | Пересобрать и обновить Frontend без запуска его зависимостей |
+| `docker compose ps` | Проверить состояние контейнеров |
+| `docker compose ps -a` | Показать все контейнеры проекта |
+| `docker compose logs -f backend` | Просматривать логи Backend |
+| `docker compose exec backend sh` | Открыть оболочку внутри Backend |
+| `docker compose stop` | Остановить контейнеры |
+| `docker compose start` | Запустить остановленные контейнеры |
+| `docker compose restart` | Перезапустить контейнеры |
+| `docker compose down` | Удалить контейнеры и сеть проекта |
+
+Данные PostgreSQL сохраняются в именованном томе `postgres_data`.
+
+**Внимание:** команда `docker compose down -v` удаляет именованный том проекта вместе с данными PostgreSQL.
+
+---
+
+## 8. Database Migrations
+
+Создание миграции:
+
+```bash
+uv run alembic revision --autogenerate -m "migration description"
+```
+
+Применение миграций:
+
+```bash
+uv run alembic upgrade head
+```
+
+Просмотр текущей ревизии:
+
+```bash
+uv run alembic current
+```
+
+Откат последней миграции:
 
 ```bash
 uv run alembic downgrade -1
 ```
 
-### Проверить настройки приложения (локально)
+Перед откатом необходимо учитывать возможное влияние миграции на существующие данные.
+
+---
+
+## 9. Troubleshooting
+
+### Address already in use
+
+Необходимый порт занят другим процессом или контейнером.
+
+Linux:
 
 ```bash
-uv run python -c "from backend.app.core.config import settings; print(settings.app_name, settings.database_url)"
+ss -ltnp
+docker compose ps -a
 ```
 
-## Структура проекта
+### PostgreSQL authentication failed
 
-```text
-NodeCore/
-├── backend/
-│   └── app/
-│       ├── api/
-│       ├── core/
-│       ├── db/
-│       ├── models/
-│       ├── repositories/
-│       ├── schemas/
-│       ├── security/
-│       ├── services/
-│       └── utils/
-├── migrations/
-├── frontend/
-├── docs/
-├── Dockerfile
-├── compose.yaml
-├── .env.example
-├── .env
-├── alembic.ini
-├── pyproject.toml
-├── README.md
-├── ROADMAP.md
-├── VISION.md
-├── ARCHITECTURE.md
-└── LICENSE
-```
+Проверьте соответствие параметров `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` и `DATABASE_URL`.
 
-## Частые проблемы и решения
+При изменении `POSTGRES_PASSWORD` учитывайте, что эта переменная используется при первоначальной инициализации PostgreSQL.
 
-### Docker Compose не находит `.env`
+Изменение `.env` не изменяет пароль пользователя существующей базы данных автоматически.
 
-Убедитесь, что команда запущена из корня проекта и файл `.env` создан из `.env.example`.
+Не удаляйте Docker Volume с данными для устранения ошибки аутентификации.
 
-### PostgreSQL не запускается
+### Backend is unavailable
 
-Проверьте, что Docker запущен, и что порт из `POSTGRES_PORT` не занят:
+Проверьте состояние контейнера и журналы:
 
 ```bash
-docker compose ps
-docker ps
+docker compose ps -a
+docker compose logs --tail=50 backend
 ```
 
-### Ошибки подключения к базе данных
-
-При запуске всего приложения в Docker backend должен подключаться к хосту `postgres`; Compose настраивает это автоматически. При локальном запуске backend адрес должен быть `localhost`. В обоих случаях проверьте соответствие `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` и `DATABASE_URL`.
-
-### Ошибки импорта или модуль не найден при локальном запуске
-
-Убедитесь, что вы запускаете команды из корня проекта и выполнили `uv sync`.
-
-## Рекомендуемый ежедневный цикл разработки
-
-Полностью в Docker:
+Проверьте доступность API:
 
 ```bash
-docker compose up --build -d
-docker compose logs -f backend
+curl -i http://localhost:8000/api/v1/health/db
 ```
 
-Локальный backend с PostgreSQL в Docker:
+### Nginx returns 502 Bad Gateway
+
+Проверьте журналы Frontend и Backend:
+
+```bash
+docker compose logs --tail=50 frontend
+docker compose logs --tail=50 backend
+```
+
+Проверьте доступность Backend изнутри контейнера Frontend:
+
+```bash
+docker compose exec frontend wget -S -O- http://backend:8000/api/v1/health/db
+```
+
+Проверьте конфигурацию Nginx:
+
+```bash
+docker compose exec frontend nginx -t
+```
+
+### ModuleNotFoundError
+
+Убедитесь, что команды выполняются из корневой директории проекта.
 
 ```bash
 uv sync
-docker compose up -d postgres
-uv run alembic upgrade head
-uv run uvicorn backend.app.main:app --reload
+uv run python -m pytest -q
 ```
 
-## Лицензия
+---
+
+## 10. Security Notes
+
+- Используйте уникальный JWT-секрет и надёжный пароль PostgreSQL.
+- Не добавляйте конфиденциальные данные в Git.
+- Не храните секреты в переменных с префиксом `VITE_`.
+- Ограничивайте доступ к опубликованным портам.
+- Отключайте режим отладки при публичном развёртывании.
+
+Базовая конфигурация предназначена для локальной разработки и тестирования.
+
+Публичное развёртывание требует дополнительной настройки безопасности, включая HTTPS, управление секретами и сетевым доступом.
+
+---
+
+## License
 
 Проект распространяется по лицензии MIT.
